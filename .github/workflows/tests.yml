@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   behat:
-    name: Behavioral tests (PHP 8.3, MariaDB)
+    name: Behavioral tests (PHP 8.4, MariaDB)
     runs-on: ubuntu-latest
 
     services:
@@ -28,7 +28,7 @@ jobs:
           --health-interval=10s --health-timeout=5s --health-retries=10
 
     env:
-      NEOS_TARGET_VERSION: "9.1"
+      NEOS_TARGET_VERSION: "9.2"
       FLOW_CONTEXT: Testing/Behat
 
     steps:
@@ -40,7 +40,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: "8.3"
+          php-version: "8.4"
           extensions: mbstring, xml, json, intl, pdo_mysql, mysql, gd, zip
           ini-values: date.timezone="UTC", opcache.fast_shutdown=0
 
@@ -55,12 +55,15 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/composer
-          key: composer-php8.3-neos9-${{ hashFiles('package/composer.json') }}
-          restore-keys: composer-php8.3-neos9-
+          key: composer-php8.4-neos9-${{ hashFiles('package/composer.json') }}
+          restore-keys: composer-php8.4-neos9-
 
       - name: Wire package into distribution
         working-directory: distribution
         run: |
+          # Composer 2.10+ refuses to install packages with security advisories; Packagist currently
+          # flags every neos/neos 9.x release. This is a throwaway test distribution, so don't block here.
+          composer config policy.advisories.block false
           composer config repositories.sandstormFolder \
             '{"type": "path", "url": "../package", "options": {"symlink": false}}'
           composer require --no-update sandstorm/neos-nodetypes-folder:"@dev"
@@ -71,13 +74,6 @@ jobs:
           composer require --no-update --dev \
             neos/behat:"~9.0.0" \
             neos/contentrepository-testsuite:"^9.1"
-          # Pin neos/neos to the last known-good patch: 9.1.7+ hits a PHP
-          # fatal (property-staticness redeclaration between neos/flow's and
-          # neos/neos's own ConfigurationValidationTest, both loaded via
-          # Flow's registerFunctionalTestClasses) during ./flow doctrine:migrate.
-          # See https://github.com/NEOSidekick/NEOSidekick.AiAssistant/pull/33
-          # for another package hitting the same upstream regression.
-          composer require --no-update neos/neos:"9.1.6"
 
       - name: Install dependencies
         working-directory: distribution

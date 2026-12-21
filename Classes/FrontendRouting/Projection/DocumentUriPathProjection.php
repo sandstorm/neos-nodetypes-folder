@@ -391,6 +391,12 @@ final class DocumentUriPathProjection implements ProjectionInterface
             return;
         }
         foreach ($interdimensionalSiblings as $interdimensionalSibling) {
+            // PATCH(Folder): remember the row this variant replaces (e.g. a specialization taking over a fallback);
+            // its disabled/removed levels are the ones of the target dimension, see below.
+            $replacedTargetNode = $this->tryGetNode(fn() => $this->documentUriPathFinder->getByIdAndDimensionSpacePointHash(
+                $nodeAggregateId,
+                $interdimensionalSibling->dimensionSpacePoint->hash
+            ));
             // Especially when importing a site it can happen that variants are created in a "non-deterministic" order,
             // so we need to first make sure a target variant doesn't exist:
             $this->deleteNodeByIdAndDimensionSpacePointHash($nodeAggregateId, $interdimensionalSibling->dimensionSpacePoint->hash);
@@ -417,6 +423,18 @@ final class DocumentUriPathProjection implements ProjectionInterface
                 $targetNode = $targetNode->withUriPath(
                     $this->folderLogic->buildChildUriPath($segment, $parentNode, $interdimensionalSibling->dimensionSpacePoint)
                 );
+            }
+
+            // PATCH(Folder): take the disabled/removed levels from the TARGET dimension, like the content graph does:
+            // a newly covered dimension space point only inherits the tags of the parent there, a replaced one keeps
+            // its tags. Copying them from the source dimension left e.g. a page translated below a folder that is
+            // disabled in the target dimension only with disabled = 0, and re-enabling the folder then underflowed
+            // the unsigned counter.
+            $targetLevelSource = $replacedTargetNode ?? $parentNode;
+            if ($targetLevelSource !== null) {
+                $targetNode = $targetNode
+                    ->withDisabledLevel($targetLevelSource->getDisableLevel())
+                    ->withRemovedLevel($targetLevelSource->getRemovedLevel());
             }
 
             $this->insertNode($targetNode->toArray());
